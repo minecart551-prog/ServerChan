@@ -178,7 +178,7 @@ public class CITestRunner {
     private String getChatResponseWithRateLimitRetry(String sender, String input, int permissionLevel, String requestLabel) {
         String response = null;
         for (int attempt = 1; attempt <= RATE_LIMIT_MAX_ATTEMPTS; attempt++) {
-            response = OpenAIHandler.getChatResponse(sender, input, permissionLevel);
+            response = OpenAIHandler.getChatResponse(sender, input, permissionLevel, false);
             Exception lastError = OpenAIHandler.getLastRequestException();
 
             if (!isRateLimitException(lastError)) {

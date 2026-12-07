@@ -13,6 +13,8 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class ServerChanCore {
     public static final String MOD_ID = "serverchan";
@@ -89,7 +91,9 @@ public class ServerChanCore {
             return;
         }
 
-        processAIResponseAsync(playerName, message, permissionLevel)
+        boolean mentionOnlyMode = CONFIG.onlyRespondToMention;
+
+        processAIResponseAsync(playerName, message, permissionLevel, mentionOnlyMode)
                 .thenAccept(response -> {
                     if (!enabled) {
                         return;
@@ -161,7 +165,7 @@ public class ServerChanCore {
         }
     }
 
-    private static CompletableFuture<String> processAIResponseAsync(String sender, String message, int permissionLevel) {
+    private static CompletableFuture<String> processAIResponseAsync(String sender, String message, int permissionLevel, boolean skipIntentionCheck) {
         try {
             return CompletableFuture.supplyAsync(() -> {
                 if (!enabled) {
@@ -179,7 +183,7 @@ public class ServerChanCore {
                 String formattedDateTime = zonedDateTime.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
                 String requestMessage = "[" + formattedDateTime + "] " + "<" + sender + ">: " + message;
 
-                String response = OpenAIHandler.getChatResponse(sender, requestMessage, permissionLevel);
+                String response = OpenAIHandler.getChatResponse(sender, requestMessage, permissionLevel, skipIntentionCheck);
 
                 if (!enabled) {
                     return null;
@@ -221,7 +225,7 @@ public class ServerChanCore {
     }
 
     /**
-     * Check if a message contains any of the configured mention keywords (case-insensitive).
+     * Check if a message contains any of the configured mention keywords as standalone words (case-insensitive).
      */
     private static boolean containsMentionKeyword(String message) {
         if (message == null || CONFIG.mentionKeywords == null || CONFIG.mentionKeywords.isEmpty()) {
@@ -229,8 +233,12 @@ public class ServerChanCore {
         }
         String lowerMessage = message.toLowerCase();
         for (String keyword : CONFIG.mentionKeywords) {
-            if (keyword != null && !keyword.isEmpty() && lowerMessage.contains(keyword.toLowerCase())) {
-                return true;
+            if (keyword != null && !keyword.isEmpty()) {
+                Pattern pattern = Pattern.compile("\\b" + Pattern.quote(keyword.toLowerCase()) + "\\b");
+                Matcher matcher = pattern.matcher(lowerMessage);
+                if (matcher.find()) {
+                    return true;
+                }
             }
         }
         return false;

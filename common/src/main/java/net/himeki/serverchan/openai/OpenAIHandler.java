@@ -225,8 +225,14 @@ public class OpenAIHandler {
         return getResponse(sender, input, permissionLevel);
     }
 
-    public static String getChatResponse(String sender, String input, int permissionLevel) {
+    public static String getChatResponse(String sender, String input, int permissionLevel, boolean skipIntentionCheck) {
         recordRequestException(null);
+
+        if (skipIntentionCheck) {
+            ServerChanCore.LOGGER.info(I18n.get("mention.filter.skip.intention"));
+            return getResponse(sender, input, permissionLevel);
+        }
+
         // Check intention first if enabled (regular chat messages)
         if (ServerChanCore.CONFIG.useIntentionChecker && ServerChanCore.CONFIG.useFastPathIntentionChecker) {
             // Fast path with early response triggering
