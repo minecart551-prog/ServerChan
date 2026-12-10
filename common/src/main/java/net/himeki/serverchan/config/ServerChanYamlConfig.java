@@ -62,6 +62,9 @@ public class ServerChanYamlConfig {
         public static class PromptsConfig {
             @Comment({"", "System message that defines AI's behavior and response style", "定义AI行为和响应风格的系统消息", "AIの動作と応答スタイルを定義するシステムメッセージ"})
             public String responseGenerationSystemMessage = ServerChanConfigBase.DEFAULT_RESPONSE_GENERATION_PROMPT;
+
+            @Comment({"", "Short system message used for casual mentions that do not need the full server guide (greetings, jokes, small talk)", "用于无需完整服务器指南的 Casual 提及的简短系统消息 (问候、玩笑、闲聊)", "完全なサーバーガイドが不要な Casual な言及に使う短いシステムメッセージ (挨拶、冗談、雑談)"})
+            public String liteResponseSystemMessage = ServerChanConfigBase.DEFAULT_LITE_RESPONSE_SYSTEM_MESSAGE;
         }
     }
 
@@ -75,6 +78,9 @@ public class ServerChanYamlConfig {
 
         @Comment({"", "Use fast path for intention checking (skips some checks for speed)", "使用快速路径进行意图检查 (跳过部分检查以提高速度)", "意図チェックに高速パスを使用 (速度向上のため一部のチェックをスキップ)"})
         public boolean useFastPath = false;
+
+        @Comment({"", "Run a short mention gate check before answering messages that mention the bot. Only messages that pass it get the full system prompt, saving a lot of tokens (only used when onlyRespondToMention is enabled)", "在响应提及机器人的消息前先运行简短的提及判定。只有通过判定的消息才会收到完整系统提示词，可大幅节省token (仅在启用onlyRespondToMention时生效)", "ボットに言及したメッセージに応答する前に短いメンション判定を実行します。通過したメッセージだけが完全なシステムプロンプトを受け取るため、トークンを大幅に節約できます (onlyRespondToMentionが有効な場合のみ)"})
+        public boolean checkMentions = true;
 
         @Comment({"", "Minimum probability threshold for AI to respond (0.0-1.0)", "AI响应的最小概率阈值 (0.0-1.0)", "AIが応答する最小確率閾値 (0.0-1.0)"})
         public double responseProbabilityThreshold = 0.5;
@@ -98,6 +104,9 @@ public class ServerChanYamlConfig {
         public static class IntentionPromptsConfig {
             @Comment({"", "System message for intention checker to determine if AI should respond", "意图检查器的系统消息，用于确定AI是否应该响应", "AIが応答すべきかを判断する意図チェッカーのシステムメッセージ"})
             public String systemMessage = ServerChanConfigBase.DEFAULT_INTENTION_CHECKING_PROMPT;
+
+            @Comment({"", "Short system message for the mention gate. Decides if a message that mentioned the bot is actually addressed to it", "提及判定使用的简短系统消息，用于判断提到机器人的消息是否真的在对它说话", "メンション判定用の短いシステムメッセージ。ボットに言及したメッセージが本当にボット宛てかを判断します"})
+            public String mentionSystemMessage = ServerChanConfigBase.DEFAULT_MENTION_GATE_PROMPT;
         }
     }
 
@@ -188,6 +197,7 @@ public class ServerChanYamlConfig {
         base.fallbackModels = new ArrayList<>(openai.fallbackModels);
         base.temperature = openai.temperature;
         base.responseGenerationSystemMessage = openai.prompts.responseGenerationSystemMessage;
+        base.liteResponseSystemMessage = openai.prompts.liteResponseSystemMessage;
 
         // Intention checker settings
         base.useIntentionChecker = intention.enabled;
@@ -198,6 +208,8 @@ public class ServerChanYamlConfig {
         base.intentionCheckerBaseUrl = intention.baseUrl;
         base.intentionCheckerModel = intention.model;
         base.intentionCheckingSystemMessage = intention.prompts.systemMessage;
+        base.gateMentionsWithIntention = intention.checkMentions;
+        base.mentionGateSystemMessage = intention.prompts.mentionSystemMessage;
 
         // Bot settings
         base.botColor = bot.color;

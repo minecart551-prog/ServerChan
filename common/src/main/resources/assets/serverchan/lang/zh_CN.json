@@ -79,5 +79,7 @@
 
   "mention.filter.skipped.chat": "[仅提及模式] 忽略来自 %s 的消息 - 未找到提及关键词",
   "mention.filter.skipped.event": "[仅提及模式] 忽略事件 %s - 仅提及模式已激活",
-  "mention.filter.skip.intention": "[仅提及模式] 跳过意图检查，直接响应"
+  "mention.filter.skip.intention": "[仅提及模式] 跳过意图检查，直接响应",
+  "mention.filter.checking.intention": "[仅提及模式] 发送完整提示词前先运行提及判定",
+  "intention.prompt.analyze.mention": "该消息提到了机器人。请判断它是否真的在对机器人说话并需要回复："
 }

@@ -225,12 +225,46 @@ public class OpenAIHandler {
         return getResponse(sender, input, permissionLevel);
     }
 
-    public static String getChatResponse(String sender, String input, int permissionLevel, boolean skipIntentionCheck) {
+    public static String getChatResponse(String sender, String input, int permissionLevel, boolean mentionTriggered) {
         recordRequestException(null);
 
-        if (skipIntentionCheck) {
-            ServerChanCore.LOGGER.info(I18n.get("mention.filter.skip.intention"));
-            return getResponse(sender, input, permissionLevel);
+        if (mentionTriggered) {
+            boolean useFullGuide = true;
+            if (!ServerChanCore.CONFIG.useIntentionChecker || !ServerChanCore.CONFIG.gateMentionsWithIntention) {
+                ServerChanCore.LOGGER.info(I18n.get("mention.filter.skip.intention"));
+            } else {
+                // Short gate prompt first: decide if the mention is addressed to the bot,
+                // and whether it needs the full server guide or just a short casual reply.
+                ServerChanCore.LOGGER.info(I18n.get("mention.filter.checking.intention"));
+                IntentionChecker.IntentionResponse gate = IntentionChecker.checkMentionRelevance(
+                    sender, input, messageContext.getMessages());
+
+                if (gate.isError) {
+                    ServerChanCore.LOGGER.warn("Mention gate failed for message \"{}\" - falling back to full response (reason: {})",
+                        input, gate.reason);
+                } else if (!gate.shouldRespond) {
+                    ServerChanCore.LOGGER.info("[NO RESPONSE] Mention: \"{}\" | Reason: {} (probability: {}%)",
+                        input, gate.reason, (int)(gate.probability * 100));
+
+                    // Add the message to context even when not responding
+                    if (!reloadInProgress) {
+                        messageContext.add(MessageWrapper.user(input));
+                        messageContext.add(MessageWrapper.assistant("<|no_message_this_turn|>"));
+                    }
+
+                    return "<|no_message_this_turn|>";
+                } else {
+                    useFullGuide = gate.needsFullPrompt;
+                    if (!useFullGuide) {
+                        ServerChanCore.LOGGER.info("Mention gate: casual mention, replying without the full guide");
+                    }
+                }
+            }
+
+            if (useFullGuide) {
+                return getResponse(sender, input, permissionLevel);
+            }
+            return getResponse(sender, input, permissionLevel, ServerChanCore.CONFIG.liteResponseSystemMessage);
         }
 
         // Check intention first if enabled (regular chat messages)
@@ -315,9 +349,15 @@ public class OpenAIHandler {
      * Tries the primary model first, then falls back to configured fallback models on failure.
      * Errors are logged to console only and return null (never broadcast to players).
      */
+    public static String getResponse(String sender, String input, int permissionLevel) {
+        return getResponse(sender, input, permissionLevel, null);
+    }
+
     private static String getResponse(String sender, String input,
-                                      int permissionLevel) {
-        String systemMessage = ServerChanCore.CONFIG.responseGenerationSystemMessage;
+                                      int permissionLevel, String systemMessageOverride) {
+        String systemMessage = (systemMessageOverride != null && !systemMessageOverride.trim().isEmpty())
+            ? systemMessageOverride
+            : ServerChanCore.CONFIG.responseGenerationSystemMessage;
 
         if (!ServerChanCore.CONFIG.disableDevEasterEgg) {
             systemMessage += "\n\n" + I18n.get("prompt.dev.easteregg");

@@ -97,6 +97,7 @@ The intention checker uses a smaller/faster model to decide if the AI should res
 | `intentionCheckerModel` | `gpt-4o-mini` | Model for intention checking (personal rec: `qwen3-235b-a22b-2507` via Cerebras) |
 | `responseProbabilityThreshold` | `0.5` | Minimum probability to trigger response |
 | `useFastPathIntentionChecker` | `false` | Start response generation early |
+| `checkMentions` | `true` | When `onlyRespondToMention` is on, run a short mention gate check first so only real mentions get the full system prompt |
 | `intentionCheckerApiKey` | (empty) | Separate API key (uses main key if empty) |
 | `intentionCheckerBaseUrl` | (empty) | Separate base URL (uses main URL if empty). **Must include `/v1` path if set** |
 
@@ -118,6 +119,8 @@ The intention checker uses a smaller/faster model to decide if the AI should res
 
 You can customize the system prompts to match the vibe of your server:
 - `intentionCheckingSystemMessage` - Controls when AI decides to respond
+- `mentionSystemMessage` - Short gate prompt that decides if a message mentioning the bot is actually addressed to it, and whether it needs the full server guide or just a short casual reply
+- `liteResponseSystemMessage` - Short prompt used for casual mentions (greetings, jokes, small talk) that do not need the full server guide
 - `responseGenerationSystemMessage` - Controls AI personality and behavior
 
 ### Example Prompts

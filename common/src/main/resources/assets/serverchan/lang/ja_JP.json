@@ -79,5 +79,7 @@
 
   "mention.filter.skipped.chat": "[メンションのみ] %s からのメッセージを無視しました - メンションキーワードが見つかりません",
   "mention.filter.skipped.event": "[メンションのみ] イベント %s を無視しました - メンションのみモードが有効です",
-  "mention.filter.skip.intention": "[メンションのみ] 意図チェックをスキップし、直接応答します"
+  "mention.filter.skip.intention": "[メンションのみ] 意図チェックをスキップし、直接応答します",
+  "mention.filter.checking.intention": "[メンションのみ] フルプロンプト送信前にメンション判定を実行します",
+  "intention.prompt.analyze.mention": "このメッセージはボットに言及しています。本当にボット宛てで返信が必要かを判断してください："
 }

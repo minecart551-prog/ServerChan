@@ -37,21 +37,29 @@ public class IntentionChecker {
         public final float probability;
         public final boolean isEarlyResponse;  // Indicates if this is an early response
         public final boolean isError; // Indicates the intention check failed
+        // When true, the full response prompt (server guide) is needed; when false,
+        // a short reply without the guide is enough (casual mention).
+        public final boolean needsFullPrompt;
 
         public IntentionResponse(boolean shouldRespond, String reason, float probability) {
-            this(shouldRespond, reason, probability, false, false);
+            this(shouldRespond, reason, probability, false, false, true);
         }
 
         public IntentionResponse(boolean shouldRespond, String reason, float probability, boolean isEarlyResponse) {
-            this(shouldRespond, reason, probability, isEarlyResponse, false);
+            this(shouldRespond, reason, probability, isEarlyResponse, false, true);
         }
 
         public IntentionResponse(boolean shouldRespond, String reason, float probability, boolean isEarlyResponse, boolean isError) {
+            this(shouldRespond, reason, probability, isEarlyResponse, isError, true);
+        }
+
+        public IntentionResponse(boolean shouldRespond, String reason, float probability, boolean isEarlyResponse, boolean isError, boolean needsFullPrompt) {
             this.shouldRespond = shouldRespond;
             this.reason = reason;
             this.probability = probability;
             this.isEarlyResponse = isEarlyResponse;
             this.isError = isError;
+            this.needsFullPrompt = needsFullPrompt;
         }
     }
 
@@ -99,6 +107,31 @@ public class IntentionChecker {
     public static IntentionResponse checkIntentionWithCallback(String sender, String message, boolean isGameEvent,
                                                                List<MessageWrapper> recentMessages,
                                                                EarlyDecisionCallback callback) {
+        return check(sender, message, isGameEvent, recentMessages, callback,
+            ServerChanCore.CONFIG.intentionCheckingSystemMessage, I18n.get("intention.prompt.analyze"), true);
+    }
+
+    /**
+     * Decide whether a message that mentioned the bot is actually addressed to it.
+     * Uses the short mention gate prompt so the full response prompt is only sent
+     * to the main model when a reply is really warranted.
+     * @param sender The sender of the message
+     * @param message The message content
+     * @param recentMessages Recent conversation context (can be null)
+     * @return IntentionResponse containing the gate decision
+     */
+    public static IntentionResponse checkMentionRelevance(String sender, String message,
+                                                          List<MessageWrapper> recentMessages) {
+        return check(sender, message, false, recentMessages, null,
+            ServerChanCore.CONFIG.mentionGateSystemMessage, I18n.get("intention.prompt.analyze.mention"), false);
+    }
+
+    private static IntentionResponse check(String sender, String message, boolean isGameEvent,
+                                           List<MessageWrapper> recentMessages,
+                                           EarlyDecisionCallback callback,
+                                           String systemPromptBase,
+                                           String analyzePrompt,
+                                           boolean allowFastPath) {
         ServerChanCore.LOGGER.info("IntentionChecker: Checking intention for sender={}, messageLength={}, isGameEvent={}, fastPath={}",
             sender, message != null ? message.length() : 0, isGameEvent, ServerChanCore.CONFIG.useFastPathIntentionChecker);
         ServerChanCore.LOGGER.debug(I18n.format("intention.check.entering",
@@ -110,7 +143,7 @@ public class IntentionChecker {
             String formatInstruction = ServerChanCore.CONFIG.useFastPathIntentionChecker ?
                 I18n.get("intention.prompt.format.fastpath") :
                 I18n.get("intention.prompt.format.normal");
-            String systemPrompt = ServerChanCore.CONFIG.intentionCheckingSystemMessage + formatInstruction;
+            String systemPrompt = systemPromptBase + formatInstruction;
 
             // Build context history if available
             JsonArray conversationHistory = new JsonArray();
@@ -144,7 +177,7 @@ public class IntentionChecker {
             contextObject.addProperty("bot_names", I18n.get("intention.prompt.bot.names"));
             contextObject.add("recent_conversation", conversationHistory);
 
-            String userMessage = I18n.get("intention.prompt.analyze") + "\n" +
+            String userMessage = analyzePrompt + "\n" +
                                   contextObject.toString();
 
             // Create the chat completion request
@@ -161,7 +194,7 @@ public class IntentionChecker {
             String reason;
             JsonObject responseJson;
 
-            if (ServerChanCore.CONFIG.useFastPathIntentionChecker) {
+            if (allowFastPath && ServerChanCore.CONFIG.useFastPathIntentionChecker) {
                 // Fast path: Use streaming to get probability early
                 ServerChanCore.LOGGER.debug(I18n.get("intention.fastpath.starting"));
                 IntentionResponse streamResult = checkIntentionStreaming(request, sender, message, isGameEvent, conversationHistory, callback);
@@ -202,6 +235,17 @@ public class IntentionChecker {
             // Determine if we should respond based on threshold
             boolean shouldRespond = probability > ServerChanCore.CONFIG.responseProbabilityThreshold;
 
+            // Whether a reply needs the full response prompt (server guide) or just a short one.
+            // Only the mention gate is expected to set this; missing value defaults to true.
+            boolean needsFullPrompt = true;
+            if (responseJson != null && responseJson.has("needs_full_prompt") && !responseJson.get("needs_full_prompt").isJsonNull()) {
+                try {
+                    needsFullPrompt = responseJson.get("needs_full_prompt").getAsBoolean();
+                } catch (Exception ignored) {
+                    needsFullPrompt = true;
+                }
+            }
+
             // Save debug information (only if enabled in config)
             if (ServerChanCore.CONFIG.enableDebugFileLogging) {
                 saveIntentionDebug(sender, message, isGameEvent, conversationHistory, responseJson);
@@ -216,7 +260,7 @@ public class IntentionChecker {
                     (int)(probability * 100), (int)(ServerChanCore.CONFIG.responseProbabilityThreshold * 100), reason));
             }
 
-            return new IntentionResponse(shouldRespond, reason, probability);
+            return new IntentionResponse(shouldRespond, reason, probability, false, false, needsFullPrompt);
 
         } catch (Exception e) {
             if (isRateLimitException(e)) {
@@ -424,7 +468,11 @@ public class IntentionChecker {
                 float probability = responseJson.get("respond_probability").getAsFloat();
                 String reason = responseJson.get("reason").getAsString();
                 boolean shouldRespond = probability > ServerChanCore.CONFIG.responseProbabilityThreshold;
-                return new IntentionResponse(shouldRespond, reason, probability);
+                boolean needsFullPrompt = true;
+                if (responseJson.has("needs_full_prompt") && !responseJson.get("needs_full_prompt").isJsonNull()) {
+                    try { needsFullPrompt = responseJson.get("needs_full_prompt").getAsBoolean(); } catch (Exception ignored) { needsFullPrompt = true; }
+                }
+                return new IntentionResponse(shouldRespond, reason, probability, false, false, needsFullPrompt);
             } catch (Exception fallbackError) {
                 ServerChanCore.LOGGER.error("IntentionChecker: Fallback also failed - type={}, message={}",
                     fallbackError.getClass().getSimpleName(), fallbackError.getMessage());
